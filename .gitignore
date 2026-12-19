@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & secrets
+.env
+.env.local
+
+# Model weights & checkpoints (Privacy / Size constraint)
+models/*
+!models/.gitkeep
+!models/MODEL_MANIFEST.json
+models/*.gguf
+checkpoints/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+
+# Local datasets, SQLite databases, and generated incident reports
+data/*.jsonl
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+reports/*.md
+
+# Cloned third-party skill repositories and isolated MCP servers
+skills_repo/
+mcp_servers/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

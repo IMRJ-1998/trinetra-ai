@@ -1,0 +1,23 @@
+{
+  "version": "v0.1",
+  "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "quantization": "q4_k_m",
+  "filename": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  "size_bytes": 397813216,
+  "sha256": "8e45e01ae9aa6ce7cedfcfd27116fe26ccadc1b550448f1505a81ead2682bd39",
+  "runtime": {
+    "library": "llama-cpp-python==0.3.21",
+    "n_gpu_layers": 0,
+    "target_hardware": "Windows 10 CPU-only (8 GB RAM)"
+  },
+  "benchmark_notes": {
+    "golden_dataset": "data/golden_test.jsonl (8 examples)",
+    "route": "tiered_routing",
+    "CatAcc": 0.875,
+    "LookFPR": 0.0,
+    "Tier1_pct": 87.5,
+    "Avg_latency_ms": 4031.91,
+    "P95_latency_ms": 1.26,
+    "JSON_validity": 1.0
+  }
+}
