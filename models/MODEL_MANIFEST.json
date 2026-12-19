@@ -1,10 +1,10 @@
 {
-  "version": "v0.1",
+  "version": "v1.0-distill",
   "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
   "quantization": "q4_k_m",
   "filename": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
   "size_bytes": 397813216,
-  "sha256": "8e45e01ae9aa6ce7cedfcfd27116fe26ccadc1b550448f1505a81ead2682bd39",
+  "sha256": "3208cff55adf0a44a9455bca9ed3e2a7131d649203153463c64bb9153778bab4",
   "runtime": {
     "library": "llama-cpp-python==0.3.21",
     "n_gpu_layers": 0,
@@ -13,11 +13,11 @@
   "benchmark_notes": {
     "golden_dataset": "data/golden_test.jsonl (8 examples)",
     "route": "tiered_routing",
-    "CatAcc": 0.875,
+    "CatAcc": 1.0,
     "LookFPR": 0.0,
     "Tier1_pct": 87.5,
-    "Avg_latency_ms": 4031.91,
-    "P95_latency_ms": 1.26,
+    "Avg_latency_ms": 3106.82,
+    "P95_latency_ms": 0.98,
     "JSON_validity": 1.0
   }
 }

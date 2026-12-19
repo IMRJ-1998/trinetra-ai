@@ -22,3 +22,8 @@ Tracks offline **Propose–Probe–Compose** iterations over `harness/` against 
 - **H0 Baseline:** Prec=`0.750`, Rec=`1.000`, FPR=`1.000`, LookFPR=`1.000`, CatAcc=`0.250`, JSON=`1.000`, Avg=`23622.54 ms`
 - **Cand_B_bola_bfla:** Prec=`0.750`, Rec=`1.000`, FPR=`1.000`, LookFPR=`1.000`, CatAcc=`0.375`, JSON=`1.000`, Avg=`23277.09 ms`
 - **Composed Files:** Updated `harness/system_prompt.md` and `harness/guardrails.md`.
+
+## Harness Run (2026-12-19 14:17 UTC) — Winner: `Cand_A_benign_rule`
+- **H0 Baseline:** Prec=`0.750`, Rec=`1.000`, FPR=`1.000`, LookFPR=`1.000`, CatAcc=`0.375`, JSON=`1.000`, Avg=`23404.96 ms`
+- **Cand_A_benign_rule:** Prec=`1.000`, Rec=`1.000`, FPR=`0.000`, LookFPR=`0.000`, CatAcc=`0.750`, JSON=`1.000`, Avg=`21991.13 ms`
+- **Composed Files:** Updated `harness/system_prompt.md` and `harness/guardrails.md`.
