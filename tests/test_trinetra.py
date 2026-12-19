@@ -348,3 +348,51 @@ def test_tiered_routing_fast_path_and_llm_escalation(tmp_path: Path, monkeypatch
     assert ambig_data["route"] == "tier2_llm"
     assert ambig_data["latency_ms"] == 12.5
     assert len(llm_calls) == 1
+
+
+def test_tier1_public_static_html_and_skill_filtering(tmp_path: Path) -> None:
+    from app.rules import evaluate_tier1_gate
+
+    # Public static/HTML 200 OK without leaks hits Tier 1 benign fast-path
+    for path, ct in [("/", "text/html; charset=utf-8"), ("/login.php", "text/html"), ("/robots.txt", "text/plain"), ("/favicon.ico", "text/plain")]:
+        snip = (
+            f"METHOD: GET\nPATH: {path}\nAUTH: none\nSTATUS: 200 OK\n"
+            f"RESPONSE_HEADERS: server: nginx/1.31.10 | content-type: {ct}\n"
+            'RESPONSE_SUMMARY: {"content_snippet": "<html>Welcome</html>"}'
+        )
+        res = evaluate_tier1_gate(snip)
+        assert res is not None and res["category"] == "Benign/No_Issue"
+
+    # Public path WITH stack trace or PII must NOT hit benign fast-path
+    leaked = (
+        "METHOD: GET\nPATH: /login.php\nAUTH: none\nSTATUS: 200 OK\n"
+        "RESPONSE_HEADERS: content-type: text/html\n"
+        'RESPONSE_SUMMARY: Traceback (most recent call last): "password_hash": "$2b$12$..."'
+    )
+    res_leaked = evaluate_tier1_gate(leaked)
+    assert res_leaked is not None and res_leaked["category"] == "Misconfiguration"
+
+    # SkillRouter filters out CJK skills & drops unrelated generic HTTP queries
+    skills_root = tmp_path / "skills_repo"
+    zh_dir = skills_root / "reverse-skill" / "web" / "robots"
+    zh_dir.mkdir(parents=True)
+    (zh_dir / "SKILL.md").write_text(
+        "# 任意文件读取与反序列化\n## Steps\n1. 测试反序列化漏洞。\n",
+        encoding="utf-8",
+    )
+    jwt_dir = skills_root / "anthropic-cybersecurity-skills" / "auth" / "jwt"
+    jwt_dir.mkdir(parents=True)
+    (jwt_dir / "SKILL.md").write_text(
+        "# JWT HS256 RS256 Auth Audit\n## Steps\n1. Verify JWT signature algorithm.\n",
+        encoding="utf-8",
+    )
+    db_path = tmp_path / "skills.db"
+    index_skills_directory(skills_dir=skills_root, db_path=db_path)
+
+    # Generic landing page query should NOT pull Chinese skill or unrelated JWT skill
+    pb = get_distilled_playbook(
+        "METHOD: GET\nPATH: /\nAUTH: none\nSTATUS: 200 OK\nRESPONSE_HEADERS: content-type: text/html",
+        db_path=db_path,
+    )
+    assert pb["skill_ids"] == []
+    assert pb["distilled_text"] == ""

@@ -190,10 +190,29 @@ def run_deterministic_checks(http_summary: str) -> dict[str, Any]:
     }
 
 
+PUBLIC_STATIC_PATHS = frozenset({"/", "/login.php", "/robots.txt", "/favicon.ico"})
+
+SENSITIVE_LEAK_RE = re.compile(
+    r"(?:Traceback \(most recent call last\)|SQL syntax|SQLState=|pg_query|mysql_fetch|sqlite3\."
+    r"|password_hash|private_key|aadhaar|pan_number|ssn|AKIA[0-9A-Z]{16}|BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY"
+    r"|\"debug_env\"\s*:)",
+    flags=re.IGNORECASE,
+)
+
+
 def extract_status_code(text: str) -> int | None:
     """Extract numeric HTTP status code from a sanitized HTTP summary."""
     match = re.search(r"STATUS:\s*(\d{3})\b", text, flags=re.IGNORECASE)
     return int(match.group(1)) if match else None
+
+
+def _extract_method_and_path(text: str) -> tuple[str | None, str | None]:
+    method_m = re.search(r"METHOD:\s*([A-Z]+)\b", text, flags=re.IGNORECASE)
+    path_m = re.search(r"PATH:\s*([^\s\n]+)", text, flags=re.IGNORECASE)
+    method = method_m.group(1).upper() if method_m else None
+    raw_path = path_m.group(1) if path_m else None
+    clean_path = raw_path.split("?", 1)[0] if raw_path else None
+    return method, clean_path
 
 
 def evaluate_tier1_gate(
@@ -208,6 +227,7 @@ def evaluate_tier1_gate(
     det = det_result if det_result is not None else run_deterministic_checks(http_summary)
     hits = det.get("rule_hits", [])
     status_code = extract_status_code(http_summary)
+    method, clean_path = _extract_method_and_path(http_summary)
     caller_id, owner_ids = _extract_user_and_owner_ids(http_summary)
     admin_route = re.search(
         r"PATH:\s*/[^\s]*(?:/admin/|/internal/|/roles|/permissions|/users/export|/audit/purge)",
@@ -225,6 +245,36 @@ def evaluate_tier1_gate(
             "verification_step": "Confirm audit telemetry logged the denied request; no remediation required.",
             "needs_human_review": True,
             "tier1_rule": f"TIER1-DENIED-{status_code}",
+        }
+
+    # 2. Public static / HTML 200 OK on common public paths with no sensitive indicators
+    is_public_text_ct = bool(
+        re.search(r"content-type\s*:\s*text/(?:html|plain)\b", http_summary, flags=re.IGNORECASE)
+    )
+    has_cors_creds_wildcard = bool(
+        re.search(
+            r"Access-Control-Allow-Origin:\s*\*[^\n]*Access-Control-Allow-Credentials:\s*true",
+            http_summary,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+    )
+    if (
+        method == "GET"
+        and status_code == 200
+        and clean_path in PUBLIC_STATIC_PATHS
+        and is_public_text_ct
+        and not hits
+        and not has_cors_creds_wildcard
+        and not SENSITIVE_LEAK_RE.search(http_summary)
+    ):
+        return {
+            "category": "Benign/No_Issue",
+            "severity_hint": "info",
+            "confidence": "high",
+            "reasoning": f"Tier 1 fast-path: public static/HTML GET {clean_path} returned 200 OK with no sensitive leaks.",
+            "verification_step": "No action required; routine public page response.",
+            "needs_human_review": True,
+            "tier1_rule": "TIER1-PUBLIC-STATIC-HTML",
         }
 
     # 2. Clean caller_id == owner_id with no privileged/admin escalation or rule hits

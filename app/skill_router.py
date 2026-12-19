@@ -86,19 +86,57 @@ def _truncate_to_token_budget(text: str, max_tokens: int = 1200) -> str:
     return clipped + "\n... [truncated to <1200 tokens]"
 
 
-def _sanitize_fts_query(query: str) -> str:
-    """Convert free-text query into a safe FTS5 OR query."""
-    tokens = re.findall(r"[A-Za-z0-9_]{2,}", query)
-    if not tokens:
-        return ""
-    # Deduplicate while preserving order, limit to 10 keywords
+NON_LATIN_SCRIPT_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff]")
+
+HTTP_BOILERPLATE_STOPWORDS = frozenset(
+    {
+        "method", "get", "post", "put", "patch", "delete", "options", "head",
+        "path", "auth", "none", "status", "ok", "response", "headers", "summary",
+        "request", "body", "http", "https", "content", "type", "text", "html",
+        "plain", "json", "charset", "utf", "server", "nginx", "apache", "php",
+        "bearer", "redacted", "target", "host", "snippet", "user", "role", "api",
+        "v1", "v2", "com", "org", "net", "www", "index", "true", "false",
+    }
+)
+
+
+def _is_english_skill(item: dict[str, Any]) -> bool:
+    """Reject entries containing CJK/non-Latin scripts in title, description, or checklist."""
+    sample = f"{item.get('title', '')} {item.get('description', '')} {item.get('checklist', '')[:400]}"
+    return not bool(NON_LATIN_SCRIPT_RE.search(sample))
+
+
+def _meaningful_query_tokens(query: str) -> list[str]:
+    """Extract non-boilerplate security/domain tokens from query."""
+    tokens = re.findall(r"[A-Za-z0-9_]{2,}", query.lower())
     seen: list[str] = []
     for tok in tokens:
-        low = tok.lower()
-        if low not in seen:
-            seen.append(low)
-        if len(seen) >= 10:
+        if tok in HTTP_BOILERPLATE_STOPWORDS or tok.isdigit():
+            continue
+        if tok not in seen:
+            seen.append(tok)
+        if len(seen) >= 12:
             break
+    return seen
+
+
+def _relevance_score(item: dict[str, Any], query_tokens: list[str]) -> tuple[int, float]:
+    """Return (matched_token_count, title_tag_overlap_ratio) for relevance filtering."""
+    if not query_tokens:
+        return 0, 0.0
+    title_tags = f"{item.get('title', '')} {' '.join(item.get('framework_tags', []))} {item.get('domain', '')}".lower()
+    full_text = f"{title_tags} {item.get('description', '')} {item.get('checklist', '')}".lower()
+    matched = sum(1 for t in query_tokens if t in full_text)
+    title_matched = sum(1 for t in query_tokens if t in title_tags)
+    ratio = (matched + 0.5 * title_matched) / max(1, len(query_tokens))
+    return matched, round(ratio, 4)
+
+
+def _sanitize_fts_query(query: str) -> str:
+    """Convert free-text query into a safe FTS5 OR query excluding HTTP boilerplate."""
+    seen = _meaningful_query_tokens(query)[:10]
+    if not seen:
+        return ""
     return " OR ".join(f'"{t}"' for t in seen)
 
 
@@ -127,12 +165,18 @@ class SkillRouter:
         repo_filter: str | None = None,
         top_k: int = 5,
         include_lab_only: bool = False,
+        english_only: bool = True,
+        min_matches: int = 1,
     ) -> list[dict[str, Any]]:
         """Search indexed skills using SQLite FTS5 BM25 ranking."""
         if not self._has_indexed_db():
             return self._search_builtin(query, repo_filter, top_k, include_lab_only)
 
+        q_tokens = _meaningful_query_tokens(query)
         fts_expr = _sanitize_fts_query(query)
+        if not fts_expr and min_matches > 0:
+            return []
+
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         try:
@@ -147,6 +191,7 @@ class SkillRouter:
                 clauses.append("s.lab_only = 0")
 
             where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            fetch_limit = max(top_k * 5, 20)
 
             if fts_expr:
                 fts_where = (f"{where_sql} AND " if where_sql else "WHERE ") + "skills_fts MATCH ?"
@@ -158,27 +203,35 @@ class SkillRouter:
                     ORDER BY rank ASC
                     LIMIT ?
                 """
-                rows = conn.execute(sql, [*params, fts_expr, top_k]).fetchall()
+                rows = conn.execute(sql, [*params, fts_expr, fetch_limit]).fetchall()
             else:
                 sql = f"SELECT s.*, 0.0 AS rank FROM skills s {where_sql} LIMIT ?"
-                rows = conn.execute(sql, [*params, top_k]).fetchall()
+                rows = conn.execute(sql, [*params, fetch_limit]).fetchall()
 
             results: list[dict[str, Any]] = []
             for r in rows:
-                results.append(
-                    {
-                        "skill_uid": r["skill_uid"],
-                        "repo_name": r["repo_name"],
-                        "domain": r["domain"],
-                        "title": r["title"],
-                        "description": r["description"],
-                        "framework_tags": json.loads(r["framework_tags"]),
-                        "lab_only": bool(r["lab_only"]),
-                        "file_path": r["file_path"],
-                        "prerequisites": r["prerequisites"],
-                        "checklist": r["checklist"],
-                    }
-                )
+                item = {
+                    "skill_uid": r["skill_uid"],
+                    "repo_name": r["repo_name"],
+                    "domain": r["domain"],
+                    "title": r["title"],
+                    "description": r["description"],
+                    "framework_tags": json.loads(r["framework_tags"]),
+                    "lab_only": bool(r["lab_only"]),
+                    "file_path": r["file_path"],
+                    "prerequisites": r["prerequisites"],
+                    "checklist": r["checklist"],
+                }
+                if english_only and not _is_english_skill(item):
+                    continue
+                matched, ratio = _relevance_score(item, q_tokens)
+                item["relevance_matches"] = matched
+                item["relevance_score"] = ratio
+                if min_matches > 0 and matched < min_matches:
+                    continue
+                results.append(item)
+                if len(results) >= top_k:
+                    break
             return results
         finally:
             conn.close()
@@ -210,14 +263,32 @@ class SkillRouter:
         top_k: int = 2,
         include_lab_only: bool = False,
         max_tokens: int = 1200,
+        min_relevance_score: float = 0.25,
     ) -> dict[str, Any]:
-        """Return ONLY prerequisites + numbered checklist steps truncated under 1,200 tokens."""
-        matches = self.search_skills(
+        """Return ONLY prerequisites + numbered checklist steps truncated under 1,200 tokens.
+
+        Filters out non-English entries and drops matches below `min_relevance_score`
+        so unrelated skills are not injected into the 0.5B prompt.
+        """
+        q_tokens = _meaningful_query_tokens(query)
+        min_matches = 2 if len(q_tokens) >= 3 else 1
+        candidates = self.search_skills(
             query=query,
             repo_filter=repo_filter,
             top_k=top_k,
             include_lab_only=include_lab_only,
+            english_only=True,
+            min_matches=min_matches,
         )
+
+        matches: list[dict[str, Any]] = []
+        for m in candidates:
+            if not _is_english_skill(m):
+                continue
+            matched, ratio = _relevance_score(m, q_tokens)
+            if not q_tokens or (matched >= min_matches and ratio >= min_relevance_score):
+                matches.append(m)
+
         sections: list[str] = []
         skill_ids: list[str] = []
         for m in matches:
@@ -230,13 +301,13 @@ class SkillRouter:
             )
             sections.append(block)
 
-        combined = "\n\n".join(sections) if sections else "Prerequisites: Authorized review.\nChecklist:\n1. Inspect request/response authorization and input validation."
-        distilled_text = _truncate_to_token_budget(combined, max_tokens=max_tokens)
+        combined = "\n\n".join(sections)
+        distilled_text = _truncate_to_token_budget(combined, max_tokens=max_tokens) if combined else ""
         return {
             "skill_ids": skill_ids,
             "matches": matches,
             "distilled_text": distilled_text,
-            "estimated_tokens": _estimate_tokens(distilled_text),
+            "estimated_tokens": _estimate_tokens(distilled_text) if distilled_text else 0,
         }
 
 
