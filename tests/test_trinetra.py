@@ -396,3 +396,76 @@ def test_tier1_public_static_html_and_skill_filtering(tmp_path: Path) -> None:
     )
     assert pb["skill_ids"] == []
     assert pb["distilled_text"] == ""
+
+
+def test_docx_audit_report_generator(tmp_path: Path) -> None:
+    from docx import Document
+    from app.report_generator import generate_audit_docx
+
+    out_docx = tmp_path / "audit_sample.docx"
+    findings = [
+        {
+            "id": "F-01",
+            "url": "https://lab.example.invalid/api/v1/orders/98421",
+            "reachable": True,
+            "http_status": 200,
+            "headers": {"content-type": "application/json"},
+            "body_preview": '{"order_id": 98421, "owner_user_id": 8810}',
+            "route": "tier1_rules",
+            "category": "BOLA/IDOR",
+            "severity": "high",
+            "confidence": "high",
+            "triage_ms": 0.95,
+            "json_valid": True,
+            "reasoning": "Caller user_id=1042 retrieved order owned by 8810.",
+            "exploit_analysis": "Attacker enumerates order IDs to read foreign customer orders.",
+            "remediation": ["Enforce owner_user_id == current_user.id in SQL filter"],
+            "verification_check": "Confirm HTTP 403/404 for cross-user order access.",
+        },
+        {
+            "id": "F-02",
+            "url": "https://lab.example.invalid/robots.txt",
+            "reachable": True,
+            "http_status": 200,
+            "route": "tier1_rules",
+            "category": "Benign/No_Issue",
+            "severity": "info",
+            "triage_ms": 0.42,
+            "json_valid": True,
+            "reasoning": "Public static robots.txt with no sensitive leaks.",
+        },
+        {
+            "id": "F-03",
+            "url": "http://timeout.example.invalid/",
+            "reachable": False,
+            "error": "ConnectTimeout: timed out",
+        },
+    ]
+
+    result_path = generate_audit_docx(
+        scan_meta={
+            "target": "lab.example.invalid",
+            "timestamp": "2026-12-19 15:22:00 UTC",
+            "scope": "Read-Only Low-Rate HTTP Audit",
+            "engine": "TRINETRA.ai v1.0-distill",
+        },
+        findings=findings,
+        output_path=out_docx,
+    )
+    assert result_path.exists()
+    assert result_path.stat().st_size > 5000
+
+    doc = Document(str(result_path))
+    all_text = "\n".join(p.text for p in doc.paragraphs)
+    table_text = "\n".join(
+        cell.text
+        for tbl in doc.tables
+        for row in tbl.rows
+        for cell in row.cells
+    )
+    combined = all_text + "\n" + table_text
+    assert "TRINETRA.ai Security Audit Report" in combined
+    assert "BOLA/IDOR" in combined
+    assert "Unreachable / Scan Incomplete" in combined
+    assert "ConnectTimeout: timed out" in combined
+    assert "Enforce owner_user_id == current_user.id" in combined

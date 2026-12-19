@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -25,6 +26,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.llm_inference import LocalTriageLLM
+from app.report_generator import generate_audit_docx
 from app.skill_router import get_distilled_playbook
 
 TARGETS: list[str] = [
@@ -128,6 +130,7 @@ def main() -> int:
             "http_status": probe["status_code"],
             "headers": probe["headers"],
             "missing_security_headers": probe["missing_security_headers"],
+            "body_preview": probe["body_preview"],
             "fetch_ms": probe["fetch_ms"],
             "skills_used": pb["skill_ids"],
             "route": triage_res["route"],
@@ -138,6 +141,7 @@ def main() -> int:
             "triage_ms": triage_res["latency_ms"],
             "json_valid": triage_res.get("json_valid", True),
             "reasoning": parsed["reasoning"],
+            "verification_step": parsed.get("verification_step", ""),
         }
         results.append(row)
 
@@ -164,6 +168,21 @@ def main() -> int:
                 f"{short_path:<30} | {r['http_status']:>4} | {r['route']:<12} | "
                 f"{r['backend']:<19} | {r['category']:<20} | {r['severity']:<8} | {r['triage_ms']:>10.2f} | {r['json_valid']}"
             )
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    report_path = ROOT_DIR / "reports" / f"audit_vulnweb_{stamp}.docx"
+    generate_audit_docx(
+        scan_meta={
+            "target": "testphp.vulnweb.com",
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "scope": "Read-Only Low-Rate HTTP Audit",
+            "engine": "TRINETRA.ai v1.0-distill",
+            "total_endpoints": len(results),
+        },
+        findings=results,
+        output_path=report_path,
+    )
+    print(f"\nWord Audit Report saved to: {report_path}")
     return 0
 
 
