@@ -32,6 +32,9 @@ data/*.jsonl
 *.sqlite3
 reports/*.md
 reports/*.docx
+memory/*.json
+bench/results_*/
+scratch/
 
 # Cloned third-party skill repositories and isolated MCP servers
 skills_repo/

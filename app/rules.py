@@ -192,6 +192,19 @@ def run_deterministic_checks(http_summary: str) -> dict[str, Any]:
 
 PUBLIC_STATIC_PATHS = frozenset({"/", "/login.php", "/robots.txt", "/favicon.ico"})
 
+_DATE_PATH_SEGMENT_RE = re.compile(
+    r"/(?:19|20)\d{2}/(?:0?[1-9]|1[0-2])(?:/(?:0?[1-9]|[12]\d|3[01]))?(?=/|$)"
+)
+_NUMERIC_SEGMENT_RE = re.compile(r"(?:^|/)\d+(?:/|$)")
+_UUID_SEGMENT_RE = re.compile(
+    r"(?:^|/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/|$)",
+    flags=re.IGNORECASE,
+)
+_ID_QUERY_PARAM_RE = re.compile(
+    r"(?:^|&)(?:[a-z0-9_]*_)?(?:id|uid|uuid|account|order|user|record|invoice|doc|profile|item)=[^&\s]+",
+    flags=re.IGNORECASE,
+)
+
 SENSITIVE_LEAK_RE = re.compile(
     r"(?:Traceback \(most recent call last\)|SQL syntax|SQLState=|pg_query|mysql_fetch|sqlite3\."
     r"|password_hash|private_key|aadhaar|pan_number|ssn|AKIA[0-9A-Z]{16}|BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY"
@@ -213,6 +226,32 @@ def _extract_method_and_path(text: str) -> tuple[str | None, str | None]:
     raw_path = path_m.group(1) if path_m else None
     clean_path = raw_path.split("?", 1)[0] if raw_path else None
     return method, clean_path
+
+
+def has_object_identifier(text_or_url: str) -> bool:
+    """Return True if the PATH or URL contains a numeric/UUID segment or an ID-like query param."""
+    text = str(text_or_url or "")
+    path_m = re.search(r"PATH:\s*([^\s\n]+)", text, flags=re.IGNORECASE)
+    if path_m:
+        raw_target = path_m.group(1)
+    else:
+        url_m = re.search(r"https?://[^/\s]+([^\s]*)", text, flags=re.IGNORECASE)
+        raw_target = url_m.group(1) if url_m else text.strip()
+    path_part, _, query_part = raw_target.partition("?")
+    sanitized_path = _DATE_PATH_SEGMENT_RE.sub("/", path_part)
+    return bool(
+        _NUMERIC_SEGMENT_RE.search(sanitized_path)
+        or _UUID_SEGMENT_RE.search(sanitized_path)
+        or (query_part and _ID_QUERY_PARAM_RE.search(query_part))
+    )
+
+
+def cap_uncorroborated_severity(severity: str, rule_hits: list[Any] | None) -> str:
+    """Cap LLM-assigned high/critical severity to medium when no deterministic rule corroborates it."""
+    sev = str(severity or "medium").strip().lower()
+    if not rule_hits and sev in ("high", "critical"):
+        return "medium"
+    return sev
 
 
 def evaluate_tier1_gate(
@@ -247,10 +286,11 @@ def evaluate_tier1_gate(
             "tier1_rule": f"TIER1-DENIED-{status_code}",
         }
 
-    # 2. Public static / HTML 200 OK on common public paths with no sensitive indicators
+    # 2. Header-level Misconfiguration checks on 200 OK HTML/text responses before benign exit
     is_public_text_ct = bool(
         re.search(r"content-type\s*:\s*text/(?:html|plain)\b", http_summary, flags=re.IGNORECASE)
     )
+    is_html_ct = bool(re.search(r"content-type\s*:\s*text/html\b", http_summary, flags=re.IGNORECASE))
     has_cors_creds_wildcard = bool(
         re.search(
             r"Access-Control-Allow-Origin:\s*\*[^\n]*Access-Control-Allow-Credentials:\s*true",
@@ -261,21 +301,62 @@ def evaluate_tier1_gate(
     if (
         method == "GET"
         and status_code == 200
-        and clean_path in PUBLIC_STATIC_PATHS
         and is_public_text_ct
         and not hits
         and not has_cors_creds_wildcard
         and not SENSITIVE_LEAK_RE.search(http_summary)
     ):
-        return {
-            "category": "Benign/No_Issue",
-            "severity_hint": "info",
-            "confidence": "high",
-            "reasoning": f"Tier 1 fast-path: public static/HTML GET {clean_path} returned 200 OK with no sensitive leaks.",
-            "verification_step": "No action required; routine public page response.",
-            "needs_human_review": True,
-            "tier1_rule": "TIER1-PUBLIC-STATIC-HTML",
-        }
+        disclosed_headers = re.findall(
+            r"(x-powered-by\s*:\s*[^|\n]+|server\s*:\s*[A-Za-z0-9_.-]+/\d+(?:\.\d+)*)",
+            http_summary,
+            flags=re.IGNORECASE,
+        )
+        has_headers_block = bool(re.search(r"RESPONSE_HEADERS\s*:", http_summary, flags=re.IGNORECASE))
+        missing_hardening: list[str] = []
+        if is_html_ct and has_headers_block:
+            if not re.search(r"content-security-policy\s*:", http_summary, flags=re.IGNORECASE):
+                missing_hardening.append("Content-Security-Policy")
+            if not re.search(r"x-content-type-options\s*:", http_summary, flags=re.IGNORECASE):
+                missing_hardening.append("X-Content-Type-Options")
+            if (
+                re.search(r"strict-transport-security", http_summary, flags=re.IGNORECASE)
+                and not re.search(r"RESPONSE_HEADERS:[^\n]*strict-transport-security\s*:", http_summary, flags=re.IGNORECASE)
+            ) or (
+                "https://" in http_summary.lower()
+                and not re.search(r"strict-transport-security\s*:", http_summary, flags=re.IGNORECASE)
+            ):
+                missing_hardening.append("Strict-Transport-Security")
+
+        if disclosed_headers or missing_hardening:
+            reasons: list[str] = []
+            steps: list[str] = []
+            if disclosed_headers:
+                cleaned_hdrs = ", ".join(h.strip() for h in disclosed_headers)
+                reasons.append(f"Technology/version disclosure header exposed ({cleaned_hdrs})")
+                steps.append("Remove X-Powered-By and suppress Server version tokens")
+            if missing_hardening:
+                reasons.append(f"Missing recommended security hardening headers ({', '.join(missing_hardening)})")
+                steps.append(f"Add {', '.join(missing_hardening)} response headers")
+            return {
+                "category": "Misconfiguration",
+                "severity_hint": "low",
+                "confidence": "high",
+                "reasoning": "; ".join(reasons) + ".",
+                "verification_step": "; ".join(steps) + ".",
+                "needs_human_review": True,
+                "tier1_rule": "TIER1-HEADER-MISCONFIG",
+            }
+
+        if clean_path in PUBLIC_STATIC_PATHS:
+            return {
+                "category": "Benign/No_Issue",
+                "severity_hint": "info",
+                "confidence": "high",
+                "reasoning": f"Tier 1 fast-path: public static/HTML GET {clean_path} returned 200 OK with no sensitive leaks.",
+                "verification_step": "No action required; routine public page response.",
+                "needs_human_review": True,
+                "tier1_rule": "TIER1-PUBLIC-STATIC-HTML",
+            }
 
     # 2. Clean caller_id == owner_id with no privileged/admin escalation or rule hits
     if (
@@ -309,6 +390,28 @@ def evaluate_tier1_gate(
             "verification_step": f"Verify deterministic finding {top['rule_id']} in staging and confirm remediation.",
             "needs_human_review": True,
             "tier1_rule": top["rule_id"],
+        }
+
+    # 4. Safe non-ID GET 2xx with no deterministic hits -> Tier 1 benign fast-path (avoid BOLA false positives)
+    if (
+        method == "GET"
+        and status_code is not None
+        and 200 <= status_code < 300
+        and not hits
+        and not admin_route
+        and not has_object_identifier(http_summary)
+    ):
+        return {
+            "category": "Benign/No_Issue",
+            "severity_hint": "info",
+            "confidence": "medium",
+            "reasoning": (
+                f"Tier 1 fast-path: GET {clean_path or '/'} returned {status_code} OK "
+                "with no deterministic hits and no object identifier in path or query."
+            ),
+            "verification_step": "No object identifier or header/rule defect detected; confirm intended public/non-ID behavior.",
+            "needs_human_review": True,
+            "tier1_rule": "TIER1-NO-OBJECT-ID",
         }
 
     # Otherwise ambiguous -> escalate to Tier 2 LLM

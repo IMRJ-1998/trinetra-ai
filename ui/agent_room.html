@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRINETRA.ai Agent Room</title>
+  <style>
+    :root {
+      --bg-top: #1e1e20;
+      --bg-bottom: #222224;
+      --surface: #2a2a2d;
+      --surface-solid: #262629;
+      --drawer-bg: rgba(28, 28, 31, 0.94);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(99, 102, 241, 0.48);
+      --text-primary: #f4f4f5;
+      --text-secondary: #d4d4d8;
+      --text-muted: #a1a1aa;
+      --accent: #6366f1;
+      --accent-hover: #7578ff;
+      --accent-soft: rgba(99, 102, 241, 0.18);
+      --danger: #f87171;
+      --shadow-card: 0 14px 40px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.56);
+      --font-serif: "Instrument Serif", "Playfair Display", Georgia, serif;
+      --font-sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --drawer-width: 292px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: linear-gradient(180deg, var(--bg-top) 0%, #202022 58%, var(--bg-bottom) 100%);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Matte charcoal viewport with bottom-center indigo/violet ambient glow */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .ambient-glow {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 60% 45% at 50% 105%, rgba(99, 102, 241, 0.48) 0%, rgba(79, 70, 229, 0.18) 45%, transparent 75%);
+    }
+
+    .backdrop-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(circle at 50% 55%, rgba(0, 0, 0, 0.65) 15%, transparent 78%);
+    }
+
+    /* App Shell */
+    .shell {
+      position: relative;
+      z-index: 1;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Minimal Top Toolbar */
+    .topbar {
+      flex-shrink: 0;
+      height: 58px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .drawer-toggle {
+      appearance: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .drawer-toggle:hover,
+    .drawer-toggle[aria-expanded="true"] {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--text-primary);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 6px;
+      border-radius: 10px;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand-wordmark {
+      font-size: 16.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-wordmark span {
+      color: var(--accent);
+    }
+
+    .top-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tz-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 9999px;
+      padding: 5px 11px;
+      backdrop-filter: blur(10px);
+    }
+
+    .ram-pill {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(10px);
+      border-radius: 9999px;
+      padding: 5px 11px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Workspace Body: Collapsible Left Drawer + Centered Main Canvas */
+    .workspace-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .drawer-overlay {
+      display: none;
+    }
+
+    .workspace-drawer {
+      width: 0;
+      opacity: 0;
+      transform: translateX(-14px);
+      pointer-events: none;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--drawer-bg);
+      backdrop-filter: blur(20px);
+      border-right: 0 solid transparent;
+      display: flex;
+      flex-direction: column;
+      transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .shell.drawer-open .workspace-drawer {
+      width: var(--drawer-width);
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+      border-right: 1px solid var(--border);
+    }
+
+    .drawer-inner {
+      width: var(--drawer-width);
+      height: 100%;
+      padding: 14px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow: hidden;
+    }
+
+    .new-chat-btn {
+      appearance: none;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.16s ease;
+    }
+
+    .new-chat-btn:hover {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .drawer-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 6px;
+      margin-bottom: 6px;
+    }
+
+    .drawer-sessions {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 2px;
+    }
+
+    .session-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .session-row:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .session-row.is-current {
+      background: rgba(99, 102, 241, 0.18);
+      border-color: rgba(99, 102, 241, 0.42);
+    }
+
+    .session-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .session-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .session-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .session-del {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 16px;
+      line-height: 1;
+      padding: 4px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      opacity: 0.75;
+    }
+
+    .session-del:hover {
+      opacity: 1;
+      background: rgba(220, 38, 38, 0.1);
+      color: var(--danger);
+    }
+
+    .drawer-tools {
+      flex-shrink: 0;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .drawer-tool-btn {
+      appearance: none;
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-decoration: none;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .drawer-tool-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 860px) {
+      .workspace-drawer {
+        position: fixed;
+        top: 58px;
+        bottom: 0;
+        left: 0;
+        z-index: 30;
+        box-shadow: var(--shadow-modal);
+      }
+
+      .shell.drawer-open .drawer-overlay {
+        display: block;
+        position: fixed;
+        inset: 58px 0 0 0;
+        z-index: 25;
+        background: rgba(15, 23, 42, 0.18);
+        backdrop-filter: blur(2px);
+      }
+    }
+
+    /* Main Stage */
+    .stage {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 18px 18px;
+    }
+
+    .stage.is-idle {
+      justify-content: center;
+      padding-bottom: 56px;
+    }
+
+    .stage.is-active {
+      justify-content: space-between;
+      padding-bottom: 16px;
+    }
+
+    /* Idle Hero */
+    .hero {
+      text-align: center;
+      margin-bottom: 24px;
+      max-width: min(640px, 100%);
+    }
+
+    .stage.is-active .hero {
+      display: none;
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(38px, 5vw, 48px);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: #f4f4f5;
+      line-height: 1.12;
+    }
+
+    .hero-subtitle {
+      margin-top: 10px;
+      font-size: 14.5px;
+      color: #a1a1aa;
+      line-height: 1.5;
+    }
+
+    /* Chat Thread (Active View) */
+    .chat-scroll {
+      display: none;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 0 18px;
+    }
+
+    .stage.is-active .chat-scroll {
+      display: block;
+    }
+
+    .chat-thread {
+      width: 100%;
+      max-width: min(760px, 100%);
+      margin: 0 auto;
+      padding: 0 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .msg-row.user {
+      align-items: flex-end;
+    }
+
+    .msg-row.assistant {
+      align-items: flex-start;
+    }
+
+    .bubble-user {
+      max-width: 80%;
+      background: rgba(99, 102, 241, 0.2);
+      color: var(--text-primary);
+      border: 1px solid rgba(99, 102, 241, 0.34);
+      padding: 12px 17px;
+      border-radius: 20px 20px 6px 20px;
+      font-size: 15px;
+      line-height: 1.62;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .bubble-assistant {
+      width: 100%;
+      background: rgba(42, 42, 45, 0.9);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 20px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+      font-size: 15px;
+      line-height: 1.68;
+      color: var(--text-primary);
+    }
+
+    .assistant-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .shimmer-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--accent);
+      background: linear-gradient(90deg, #4d6bfe 0%, #8aa2ff 50%, #4d6bfe 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shimmer 1.8s linear infinite;
+    }
+
+    @keyframes shimmer {
+      to { background-position: 200% center; }
+    }
+
+    .pulse-ring {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: var(--accent);
+      animation: pulse 1.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(0.85); opacity: 0.55; }
+      50% { transform: scale(1.15); opacity: 1; }
+    }
+
+    .summary-block {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .summary-block strong {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .summary-block code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      background: rgba(99, 102, 241, 0.18);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: #c7d2fe;
+    }
+
+    .action-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .docx-btn {
+      appearance: none;
+      border: none;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 9999px;
+      transition: background 0.16s ease, transform 0.12s ease, border-color 0.16s ease;
+    }
+
+    .docx-btn:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .docx-btn.secondary {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+
+    .docx-btn.secondary:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: var(--border-strong);
+      color: #ffffff;
+    }
+
+    /* In-App DOCX Preview Modal */
+    .doc-preview-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .doc-preview-backdrop.open {
+      display: flex;
+    }
+
+    .doc-preview-card {
+      width: 100%;
+      max-width: 880px;
+      height: 88vh;
+      background: #1e1e20;
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: var(--shadow-modal);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .doc-preview-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      flex-shrink: 0;
+      padding: 13px 20px;
+      background: rgba(34, 34, 36, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .doc-preview-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 340px;
+    }
+
+    .doc-preview-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .doc-preview-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px 20px 34px;
+    }
+
+    .doc-sheet {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+      padding: 38px 44px;
+      color: #1e293b;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .doc-sheet h1 {
+      font-size: 21px;
+      font-weight: 650;
+      color: #1b365d;
+      margin-bottom: 12px;
+      letter-spacing: -0.02em;
+    }
+
+    .doc-sheet h2 {
+      font-size: 16px;
+      font-weight: 650;
+      color: #1b365d;
+      margin: 22px 0 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .doc-sheet h3 {
+      font-size: 14.5px;
+      font-weight: 650;
+      color: #0f172a;
+      margin: 16px 0 8px;
+    }
+
+    .doc-sheet p {
+      margin-bottom: 9px;
+      word-break: break-word;
+    }
+
+    .doc-sheet ul {
+      margin: 6px 0 12px 20px;
+    }
+
+    .doc-sheet li {
+      margin-bottom: 4px;
+    }
+
+    .doc-sheet table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 18px;
+      font-size: 12.5px;
+    }
+
+    .doc-sheet th {
+      background: #1b365d;
+      color: #ffffff;
+      font-weight: 600;
+      text-align: left;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+    }
+
+    .doc-sheet td {
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+      word-break: break-word;
+    }
+
+    .doc-sheet tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .doc-sheet td.sev-critical { background: #fadbd8 !important; color: #922b21; font-weight: 600; }
+    .doc-sheet td.sev-high { background: #fdebd0 !important; color: #a04000; font-weight: 600; }
+    .doc-sheet td.sev-medium { background: #fcf3cf !important; color: #7d6608; font-weight: 600; }
+    .doc-sheet td.sev-low { background: #d6eaf8 !important; color: #1b4f72; font-weight: 600; }
+    .doc-sheet td.sev-info { background: #e8f8f5 !important; color: #117864; font-weight: 600; }
+    .doc-sheet td.sev-unreachable { background: #ebedef !important; color: #566573; font-weight: 600; }
+
+    @media (max-width: 640px) {
+      .doc-sheet {
+        padding: 22px 18px;
+      }
+    }
+
+    details.diag-details {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(24, 24, 27, 0.72);
+      overflow: hidden;
+    }
+
+    details.diag-details summary {
+      padding: 9px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    details.diag-details pre {
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #d4d4d8;
+      border-top: 1px solid var(--border);
+      overflow-x: auto;
+      max-height: 260px;
+      white-space: pre-wrap;
+    }
+
+    /* Dark Rounded Composer Box */
+    .composer-wrap {
+      width: 100%;
+      max-width: min(660px, 100%);
+      flex-shrink: 0;
+      transition: max-width 0.2s ease;
+    }
+
+    .stage.is-active .composer-wrap {
+      max-width: min(680px, 100%);
+    }
+
+    .composer-card {
+      display: flex;
+      flex-direction: column;
+      min-height: 44px;
+      background: #2a2a2d;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 10px 12px 10px 16px;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .composer-card:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.44), 0 0 0 3px rgba(99, 102, 241, 0.16);
+    }
+
+    .composer-input {
+      display: block;
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      resize: none;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 21px;
+      color: #f4f4f5;
+      padding: 6px 2px;
+      height: 33px;
+      min-height: 33px;
+      max-height: 117px;
+      overflow-y: hidden;
+      box-sizing: border-box;
+    }
+
+    .composer-input::placeholder {
+      color: #a1a1aa;
+    }
+
+    .composer-footer {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .profile-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+    }
+
+    .submit-btn {
+      appearance: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: none;
+      background: #6366f1;
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: #7578ff;
+      transform: translateY(-1px);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .submit-btn.is-stop {
+      background: #3f3f46;
+    }
+
+    @media (max-width: 640px) {
+      .stage {
+        padding: 0 12px 12px;
+      }
+
+      .stage.is-idle {
+        padding-bottom: 32px;
+      }
+
+      .stage.is-active {
+        padding-bottom: 12px;
+      }
+
+      .composer-card {
+        border-radius: 16px;
+        padding: 8px 10px 8px 12px;
+      }
+
+      .composer-input {
+        font-size: 14.5px;
+        line-height: 20px;
+        height: 32px;
+        min-height: 32px;
+        max-height: 112px;
+      }
+
+      .bubble-user {
+        max-width: 90%;
+        padding: 10px 14px;
+        font-size: 14px;
+      }
+
+      .bubble-assistant {
+        padding: 14px 15px;
+        border-radius: 16px;
+        font-size: 14.5px;
+      }
+    }
+
+    .close-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .close-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+    }
+
+    .item-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="ambient-glow"></div>
+    <div class="backdrop-grid"></div>
+  </div>
+
+  <div class="shell" id="appShell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="drawer-toggle"
+          id="drawerToggleBtn"
+          aria-expanded="false"
+          aria-controls="workspaceDrawer"
+          title="Expand / minimize toolbar drawer"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+
+        <div class="brand" id="brandHome" title="New ephemeral chat">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <div class="brand-wordmark">TRINETRA<span>.ai</span></div>
+        </div>
+      </div>
+
+      <div class="top-pills">
+        <span class="ram-pill" id="ramPill">RAM: -- MiB</span>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      <div class="drawer-overlay" id="drawerOverlay"></div>
+
+      <aside class="workspace-drawer" id="workspaceDrawer" aria-hidden="true">
+        <div class="drawer-inner">
+          <button type="button" class="new-chat-btn" id="newChatBtn">+ New Chat</button>
+
+          <div style="flex:1; min-height:0; display:flex; flex-direction:column;">
+            <div class="drawer-section-label">Ephemeral Chats</div>
+            <div class="drawer-sessions" id="drawerSessionsList"></div>
+          </div>
+
+          <div class="drawer-tools" id="drawerTools" style="display:none;">
+            <div class="drawer-section-label">Active Audit Report</div>
+            <div id="drawerDocxSlot"></div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="stage is-idle" id="stage">
+        <section class="hero">
+          <h1 class="hero-title">Yo, Ready?</h1>
+          <p class="hero-subtitle">Passive HTTP, TLS, and cookie checks on CPU - paste a URL.</p>
+        </section>
+
+        <div class="chat-scroll" id="chatScroll">
+          <div class="chat-thread" id="chatThread"></div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="composer-card" id="composerCard">
+            <textarea
+              id="composerInput"
+              class="composer-input"
+              rows="1"
+              placeholder="Ask anything or paste a target URL to audit..."
+            ></textarea>
+            <div class="composer-footer">
+              <span class="profile-chip" title="Default read-only passive scan profile"><span class="profile-dot"></span>passive</span>
+              <button type="button" class="submit-btn" id="submitBtn" title="Send" disabled>
+                <svg id="sendIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+                <svg id="stopIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                  <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- In-App DOCX Preview Modal -->
+  <div class="doc-preview-backdrop" id="docPreviewBackdrop" role="dialog" aria-modal="true">
+    <div class="doc-preview-card">
+      <div class="doc-preview-toolbar">
+        <div class="doc-preview-title" id="previewDocTitle">Audit Report Preview</div>
+        <div class="doc-preview-actions">
+          <a class="docx-btn secondary" id="previewDownloadDocx" href="#" download>Download Word (.docx)</a>
+          <a class="docx-btn" id="previewExportPdf" href="#" download>Export to PDF</a>
+          <button type="button" class="close-btn" id="previewCloseBtn" aria-label="Close preview">&times;</button>
+        </div>
+      </div>
+      <div class="doc-preview-scroll">
+        <div class="doc-sheet" id="docSheet">Loading document preview...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STAGES = {
+      sentinel: "Sentinel",
+      archivist: "Archivist",
+      triage: "Triage",
+      adversary: "Adversary",
+      remediator: "Remediator",
+      auditor: "Auditor"
+    };
+
+    const appShell = document.getElementById("appShell");
+    const drawerToggleBtn = document.getElementById("drawerToggleBtn");
+    const workspaceDrawer = document.getElementById("workspaceDrawer");
+    const drawerOverlay = document.getElementById("drawerOverlay");
+    const drawerSessionsList = document.getElementById("drawerSessionsList");
+    const drawerTools = document.getElementById("drawerTools");
+    const drawerDocxSlot = document.getElementById("drawerDocxSlot");
+
+    const stageEl = document.getElementById("stage");
+    const chatScroll = document.getElementById("chatScroll");
+    const chatThread = document.getElementById("chatThread");
+    const composerCard = document.getElementById("composerCard");
+    const composerInput = document.getElementById("composerInput");
+    const submitBtn = document.getElementById("submitBtn");
+    const sendIcon = document.getElementById("sendIcon");
+    const stopIcon = document.getElementById("stopIcon");
+    const ramPill = document.getElementById("ramPill");
+    const docPreviewBackdrop = document.getElementById("docPreviewBackdrop");
+    const previewDocTitle = document.getElementById("previewDocTitle");
+    const previewDownloadDocx = document.getElementById("previewDownloadDocx");
+    const previewExportPdf = document.getElementById("previewExportPdf");
+    const previewCloseBtn = document.getElementById("previewCloseBtn");
+    const docSheet = document.getElementById("docSheet");
+    const newChatBtn = document.getElementById("newChatBtn");
+
+    let activeSessionId = null;
+    let evSource = null;
+    let sseReconnectTimer = null;
+    let sessionSwitchSeq = 0;
+    let sendInFlight = false;
+    let isStreaming = false;
+    let activeAssistantCard = null;
+    let sawInitialSync = false;
+
+    function setDrawerOpen(open) {
+      appShell.classList.toggle("drawer-open", open);
+      drawerToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      workspaceDrawer.setAttribute("aria-hidden", open ? "false" : "true");
+      if (open) {
+        refreshDrawerData();
+      }
+    }
+
+    function toggleDrawer() {
+      const currentlyOpen = drawerToggleBtn.getAttribute("aria-expanded") === "true";
+      setDrawerOpen(!currentlyOpen);
+    }
+
+    function syncComposerHeight() {
+      const cs = window.getComputedStyle(composerInput);
+      const lineH = parseFloat(cs.lineHeight) || 21;
+      const padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const singleRowPx = Math.ceil(lineH + padV);
+      const maxFiveRowPx = Math.ceil(lineH * 5 + padV);
+
+      if (composerInput.value.trim() === "") {
+        composerInput.style.height = "";
+        composerInput.style.overflowY = "hidden";
+        composerCard.classList.remove("is-expanded");
+      } else {
+        composerInput.style.height = "auto";
+        const scrollH = composerInput.scrollHeight;
+        const nextHeight = Math.min(scrollH, maxFiveRowPx);
+        composerInput.style.height = `${nextHeight}px`;
+        composerInput.style.overflowY = scrollH > maxFiveRowPx ? "auto" : "hidden";
+        composerCard.classList.toggle(
+          "is-expanded",
+          nextHeight > singleRowPx + 2 || composerInput.value.includes("\n")
+        );
+      }
+      updateSubmitState();
+    }
+
+    function updateSubmitState() {
+      if (isStreaming) {
+        submitBtn.disabled = false;
+        submitBtn.classList.add("is-stop");
+        submitBtn.title = "Stop";
+        sendIcon.style.display = "none";
+        stopIcon.style.display = "block";
+      } else {
+        submitBtn.classList.remove("is-stop");
+        submitBtn.title = "Send";
+        sendIcon.style.display = "block";
+        stopIcon.style.display = "none";
+        submitBtn.disabled = sendInFlight || composerInput.value.trim().length === 0;
+      }
+    }
+
+    function enterActiveView() {
+      stageEl.classList.remove("is-idle");
+      stageEl.classList.add("is-active");
+    }
+
+    function scrollToBottom() {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatInlineText(text) {
+      return escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+    }
+
+    function appendUserBubble(text) {
+      enterActiveView();
+      const row = document.createElement("div");
+      row.className = "msg-row user";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble-user";
+      bubble.textContent = text;
+      row.appendChild(bubble);
+      chatThread.appendChild(row);
+      scrollToBottom();
+    }
+
+    function appendAssistantPlaceholder(initialText) {
+      enterActiveView();
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      const card = document.createElement("div");
+      card.className = "bubble-assistant";
+      card.innerHTML = `
+        <div class="assistant-meta">
+          <span class="pulse-ring"></span>
+          <span class="shimmer-line">Sentinel → Triage → Auditor...</span>
+        </div>
+        <div class="summary-block">${escapeHtml(initialText)}</div>
+      `;
+      row.appendChild(card);
+      chatThread.appendChild(row);
+      scrollToBottom();
+      return card;
+    }
+
+    function appendAssistantStatic(replyText, details, reportFilename) {
+      enterActiveView();
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      const card = document.createElement("div");
+      card.className = "bubble-assistant";
+
+      let html = `<div class="assistant-meta"><span>TRINETRA.ai</span></div>`;
+      html += `<div class="summary-block">${formatInlineText(replyText)}</div>`;
+      if (Array.isArray(details) && details.length > 0) {
+        for (const item of details) {
+          html += `
+            <details class="diag-details">
+              <summary>${escapeHtml(item.title || "Details")}</summary>
+              <pre>${escapeHtml(item.content || "")}</pre>
+            </details>
+          `;
+        }
+      }
+      if (reportFilename) {
+        html += `
+          <div class="action-row">
+            <button type="button" class="docx-btn" data-view-docx="${escapeHtml(reportFilename)}">View DOCX</button>
+            <a class="docx-btn secondary" href="/api/reports/${encodeURIComponent(reportFilename)}" download="${escapeHtml(reportFilename)}">Download DOCX</a>
+          </div>
+        `;
+      }
+      card.innerHTML = html;
+      row.appendChild(card);
+      chatThread.appendChild(row);
+      scrollToBottom();
+      return card;
+    }
+
+    function renderSessionMessages(sessionData) {
+      chatThread.innerHTML = "";
+      activeAssistantCard = null;
+      const msgs = Array.isArray(sessionData.messages) ? sessionData.messages : [];
+      updateDrawerDocxShortcut(sessionData.report_filename || null);
+      if (msgs.length === 0) {
+        stageEl.classList.remove("is-active");
+        stageEl.classList.add("is-idle");
+        isStreaming = false;
+        updateSubmitState();
+        return;
+      }
+      enterActiveView();
+      for (const m of msgs) {
+        if (m.role === "user") {
+          appendUserBubble(m.text || "");
+        } else if (m.status === "running") {
+          activeAssistantCard = appendAssistantPlaceholder(m.text || "Running pipeline...");
+        } else {
+          appendAssistantStatic(
+            m.text || "",
+            m.details || [],
+            m.report_filename || null
+          );
+        }
+      }
+      isStreaming = Boolean(sessionData.running);
+      updateSubmitState();
+      scrollToBottom();
+    }
+
+    function updateDrawerDocxShortcut(reportFilename) {
+      if (!reportFilename) {
+        drawerTools.style.display = "none";
+        drawerDocxSlot.innerHTML = "";
+        return;
+      }
+      drawerTools.style.display = "flex";
+      drawerDocxSlot.innerHTML = `
+        <button type="button" class="drawer-tool-btn" data-view-docx="${escapeHtml(reportFilename)}">
+          <span>View DOCX</span>
+        </button>
+        <a class="drawer-tool-btn" href="/api/reports/${encodeURIComponent(reportFilename)}" download="${escapeHtml(reportFilename)}">
+          <span>Download DOCX</span>
+        </a>
+      `;
+    }
+
+    function updateShimmer(agentId) {
+      if (!activeAssistantCard) return;
+      const shimmerEl = activeAssistantCard.querySelector(".shimmer-line");
+      if (!shimmerEl) return;
+      const label = STAGES[agentId] || agentId;
+      if (agentId === "sentinel") {
+        shimmerEl.textContent = "Sentinel → Triage → Auditor...";
+      } else if (agentId === "archivist") {
+        shimmerEl.textContent = "Sentinel → Archivist → Triage → Auditor...";
+      } else if (agentId === "triage") {
+        shimmerEl.textContent = "Archivist → Triage → Adversary...";
+      } else if (agentId === "adversary") {
+        shimmerEl.textContent = "Triage → Adversary → Remediator...";
+      } else if (agentId === "remediator") {
+        shimmerEl.textContent = "Adversary → Remediator → Auditor...";
+      } else if (agentId === "auditor") {
+        shimmerEl.textContent = `${label} assembling DOCX report...`;
+      }
+    }
+
+    function finalizeActiveCard(payload, message) {
+      if (!activeAssistantCard) return;
+      const payloadData = payload || {};
+      const metaEl = activeAssistantCard.querySelector(".assistant-meta");
+      if (metaEl) {
+        metaEl.innerHTML = `<span>TRINETRA.ai</span>`;
+      }
+      const sumEl = activeAssistantCard.querySelector(".summary-block");
+      if (sumEl && payloadData.summary) {
+        sumEl.innerHTML = formatInlineText(payloadData.summary);
+      }
+      if (Array.isArray(payloadData.details) && payloadData.details.length > 0) {
+        for (const item of payloadData.details) {
+          const det = document.createElement("details");
+          det.className = "diag-details";
+          det.innerHTML = `<summary>${escapeHtml(item.title || "Details")}</summary><pre>${escapeHtml(item.content || "")}</pre>`;
+          activeAssistantCard.appendChild(det);
+        }
+      }
+      if (payloadData.report_filename && !activeAssistantCard.querySelector(".docx-btn")) {
+        const actionRow = document.createElement("div");
+        actionRow.className = "action-row";
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "docx-btn";
+        viewBtn.setAttribute("data-view-docx", payloadData.report_filename);
+        viewBtn.textContent = "View DOCX";
+        const a = document.createElement("a");
+        a.className = "docx-btn secondary";
+        a.href = `/api/reports/${encodeURIComponent(payloadData.report_filename)}`;
+        a.download = payloadData.report_filename;
+        a.textContent = "Download DOCX";
+        actionRow.appendChild(viewBtn);
+        actionRow.appendChild(a);
+        activeAssistantCard.appendChild(actionRow);
+        updateDrawerDocxShortcut(payloadData.report_filename);
+      }
+      activeAssistantCard = null;
+      isStreaming = false;
+      updateSubmitState();
+      refreshDrawerData();
+      scrollToBottom();
+    }
+
+    async function sendChat(overrideText) {
+      if (sendInFlight || isStreaming) return;
+      const msg = (overrideText !== undefined ? overrideText : composerInput.value).trim();
+      if (!msg) return;
+      sendInFlight = true;
+      updateSubmitState();
+
+      try {
+        if (!activeSessionId) {
+          await createAndSelectSession();
+        }
+        if (overrideText === undefined) {
+          composerInput.value = "";
+          syncComposerHeight();
+        }
+        appendUserBubble(msg);
+
+        const resp = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: activeSessionId,
+            message: msg
+          })
+        });
+        const data = await resp.json();
+        if (data.action === "started_live" || data.action === "started_demo") {
+          isStreaming = true;
+          activeAssistantCard = appendAssistantPlaceholder(data.reply || "Running pipeline...");
+        } else {
+          appendAssistantStatic(data.reply || "Done.", data.details || [], null);
+        }
+        refreshDrawerData();
+      } catch (err) {
+        appendAssistantStatic(`Request failed: ${err.message}`, [], null);
+      } finally {
+        sendInFlight = false;
+        updateSubmitState();
+      }
+    }
+
+    async function stopActiveRun() {
+      try {
+        await fetch("/api/stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: activeSessionId })
+        });
+      } catch (_) {}
+    }
+
+    function closeSSE() {
+      if (sseReconnectTimer !== null) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+      }
+      if (evSource) {
+        evSource.close();
+        evSource = null;
+      }
+    }
+
+    // Session-scoped SSE stream
+    function connectSSE(sessionId) {
+      closeSSE();
+      if (!sessionId) return;
+      sawInitialSync = false;
+      const currentSid = sessionId;
+      evSource = new EventSource(`/api/events?session_id=${encodeURIComponent(sessionId)}`);
+      let initialCount = 0;
+
+      evSource.onmessage = (event) => {
+        if (activeSessionId !== currentSid) return;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.session_id && data.session_id !== activeSessionId) return;
+          if (typeof data.ram_mib === "number") {
+            ramPill.textContent = `RAM: ${data.ram_mib.toFixed(0)} MiB`;
+          }
+          if (!sawInitialSync) {
+            initialCount += 1;
+            if (initialCount >= 6) sawInitialSync = true;
+            if (isStreaming && data.agent_id === "auditor" && data.status === "done") {
+              finalizeActiveCard(data.payload, data.message);
+            } else if (isStreaming && data.status === "working") {
+              updateShimmer(data.agent_id);
+            }
+            return;
+          }
+          if (!isStreaming) return;
+
+          if (data.status === "working") {
+            updateShimmer(data.agent_id);
+          } else if (data.agent_id === "auditor" && data.status === "done") {
+            finalizeActiveCard(data.payload, data.message);
+          }
+        } catch (_) {}
+      };
+
+      evSource.onerror = () => {
+        closeSSE();
+        if (activeSessionId === currentSid) {
+          sseReconnectTimer = setTimeout(async () => {
+            if (activeSessionId !== currentSid) return;
+            await switchToSession(currentSid);
+          }, 2000);
+        }
+      };
+    }
+
+    async function createAndSelectSession() {
+      composerInput.value = "";
+      syncComposerHeight();
+      const res = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      const sess = await res.json();
+      await switchToSession(sess.session_id);
+      await refreshDrawerData();
+    }
+
+    async function switchToSession(sessionId) {
+      composerInput.value = "";
+      syncComposerHeight();
+      const seq = ++sessionSwitchSeq;
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
+      if (!res.ok || seq !== sessionSwitchSeq) return;
+      const data = await res.json();
+      if (seq !== sessionSwitchSeq) return;
+      activeSessionId = data.session_id;
+      renderSessionMessages(data);
+      connectSSE(activeSessionId);
+      await refreshDrawerData();
+    }
+
+    async function refreshDrawerData() {
+      try {
+        const sessRes = await fetch("/api/sessions");
+        if (sessRes.ok) {
+          const sessData = await sessRes.json();
+          const sessions = sessData.sessions || [];
+          drawerSessionsList.innerHTML = sessions.length === 0
+            ? `<div class="item-sub" style="padding:8px 6px;">No active sessions.</div>`
+            : sessions.map((s) => `
+                <div class="session-row ${s.session_id === activeSessionId ? "is-current" : ""}" data-sid="${escapeHtml(s.session_id)}">
+                  <div class="session-info">
+                    <div class="session-title">${escapeHtml(s.title || "New Chat")}</div>
+                    <div class="session-sub">${s.message_count || 0} msg</div>
+                  </div>
+                  <button type="button" class="session-del" data-del-sid="${escapeHtml(s.session_id)}" title="Delete chat">&times;</button>
+                </div>
+              `).join("");
+
+          drawerSessionsList.querySelectorAll("[data-sid]").forEach((row) => {
+            row.addEventListener("click", async (e) => {
+              if (e.target.closest("[data-del-sid]")) return;
+              const sid = row.getAttribute("data-sid");
+              if (sid && sid !== activeSessionId) {
+                await switchToSession(sid);
+              }
+              if (window.innerWidth <= 860) setDrawerOpen(false);
+            });
+          });
+
+          drawerSessionsList.querySelectorAll("[data-del-sid]").forEach((btn) => {
+            btn.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              const sid = btn.getAttribute("data-del-sid");
+              await fetch(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" });
+              if (sid === activeSessionId) {
+                const remRes = await fetch("/api/sessions");
+                const remData = await remRes.json();
+                if (remData.sessions && remData.sessions.length > 0) {
+                  await switchToSession(remData.sessions[0].session_id);
+                } else {
+                  await createAndSelectSession();
+                }
+              } else {
+                await refreshDrawerData();
+              }
+            });
+          });
+        }
+      } catch (_) {}
+    }
+
+    async function initSessions() {
+      const res = await fetch("/api/sessions");
+      const data = await res.json();
+      if (data.sessions && data.sessions.length > 0) {
+        await switchToSession(data.sessions[0].session_id);
+      } else {
+        await createAndSelectSession();
+      }
+    }
+
+    function closeDocxPreview() {
+      docPreviewBackdrop.classList.remove("open");
+    }
+
+    function severityCellClass(val) {
+      const k = String(val || "").trim().toLowerCase();
+      if (["critical", "high", "medium", "low", "info", "unreachable"].includes(k)) {
+        return ` class="sev-${k}"`;
+      }
+      return "";
+    }
+
+    function renderDocxBlocks(blocks) {
+      if (!Array.isArray(blocks) || blocks.length === 0) {
+        return "<p>Report contains no renderable content.</p>";
+      }
+      const parts = [];
+      let inList = false;
+      const closeList = () => {
+        if (inList) {
+          parts.push("</ul>");
+          inList = false;
+        }
+      };
+      for (const blk of blocks) {
+        if (blk.type === "list_item") {
+          if (!inList) {
+            parts.push("<ul>");
+            inList = true;
+          }
+          parts.push(`<li>${escapeHtml(blk.text || "")}</li>`);
+          continue;
+        }
+        closeList();
+        if (blk.type === "heading") {
+          const lvl = Math.min(Math.max(Number(blk.level || 2), 1), 3);
+          parts.push(`<h${lvl}>${escapeHtml(blk.text || "")}</h${lvl}>`);
+        } else if (blk.type === "paragraph") {
+          if (blk.label) {
+            parts.push(`<p><strong>${escapeHtml(blk.label)}</strong> <span style="font-weight:400">${escapeHtml(blk.body || "")}</span></p>`);
+          } else {
+            parts.push(`<p>${escapeHtml(blk.text || "")}</p>`);
+          }
+        } else if (blk.type === "verification_check") {
+          parts.push(`<p><strong>${escapeHtml(blk.label || "Verification Check:")}</strong> <span style="font-weight:400">${escapeHtml(blk.text || "")}</span></p>`);
+        } else if (blk.type === "raw_evidence") {
+          parts.push(`<details class="diag-details"><summary>${escapeHtml(blk.title || "Raw Evidence (Headers & HTML)")}</summary><pre>${escapeHtml(blk.text || "")}</pre></details>`);
+        } else if (blk.type === "table" && Array.isArray(blk.rows) && blk.rows.length > 0) {
+          parts.push("<table><thead><tr>");
+          for (const cell of blk.rows[0]) {
+            parts.push(`<th>${escapeHtml(cell)}</th>`);
+          }
+          parts.push("</tr></thead><tbody>");
+          for (const row of blk.rows.slice(1)) {
+            parts.push("<tr>");
+            for (const cell of row) {
+              parts.push(`<td${severityCellClass(cell)}>${escapeHtml(cell)}</td>`);
+            }
+            parts.push("</tr>");
+          }
+          parts.push("</tbody></table>");
+        }
+      }
+      closeList();
+      return parts.join("");
+    }
+
+    async function openDocxPreview(reportFilename) {
+      if (!reportFilename) return;
+      const enc = encodeURIComponent(reportFilename);
+      previewDocTitle.textContent = reportFilename;
+      previewDownloadDocx.href = `/api/reports/${enc}`;
+      previewDownloadDocx.download = reportFilename;
+      previewExportPdf.href = `/api/reports/${enc}/pdf`;
+      previewExportPdf.download = reportFilename.replace(/\.docx$/i, ".pdf");
+      docSheet.innerHTML = `<p>Loading report preview...</p>`;
+      docPreviewBackdrop.classList.add("open");
+
+      try {
+        const res = await fetch(`/api/reports/${enc}/preview`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          docSheet.innerHTML = `<p>Unable to load preview: ${escapeHtml(errData.detail || res.statusText)}</p>`;
+          return;
+        }
+        const data = await res.json();
+        docSheet.innerHTML = renderDocxBlocks(data.blocks);
+      } catch (err) {
+        docSheet.innerHTML = `<p>Preview failed: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    // Event bindings
+    drawerToggleBtn.addEventListener("click", toggleDrawer);
+    drawerOverlay.addEventListener("click", () => setDrawerOpen(false));
+    document.addEventListener("click", (e) => {
+      const viewBtn = e.target.closest("[data-view-docx]");
+      if (viewBtn) {
+        const fname = viewBtn.getAttribute("data-view-docx");
+        if (fname) {
+          openDocxPreview(fname);
+        }
+      }
+    });
+    previewCloseBtn.addEventListener("click", closeDocxPreview);
+    docPreviewBackdrop.addEventListener("click", (e) => {
+      if (e.target === docPreviewBackdrop) closeDocxPreview();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (docPreviewBackdrop.classList.contains("open")) {
+          closeDocxPreview();
+        } else if (drawerToggleBtn.getAttribute("aria-expanded") === "true") {
+          setDrawerOpen(false);
+        }
+      }
+    });
+
+    document.addEventListener("DOMContentLoaded", syncComposerHeight);
+    window.addEventListener("resize", syncComposerHeight);
+    composerInput.addEventListener("input", syncComposerHeight);
+    composerInput.addEventListener("paste", () => requestAnimationFrame(syncComposerHeight));
+    composerInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (!isStreaming && !sendInFlight && composerInput.value.trim()) {
+          sendChat();
+        }
+      }
+    });
+
+    submitBtn.addEventListener("click", () => {
+      if (isStreaming) {
+        stopActiveRun();
+      } else {
+        sendChat();
+      }
+    });
+
+    newChatBtn.addEventListener("click", createAndSelectSession);
+    document.getElementById("brandHome").addEventListener("click", createAndSelectSession);
+
+    initSessions();
+    syncComposerHeight();
+  </script>
+</body>
+</html>

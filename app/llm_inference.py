@@ -9,7 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from app.config import ROOT_DIR, get_settings
-from app.rules import ALLOWED_CATEGORIES, evaluate_tier1_gate, run_deterministic_checks
+from app.rules import (
+    ALLOWED_CATEGORIES,
+    cap_uncorroborated_severity,
+    evaluate_tier1_gate,
+    has_object_identifier,
+    run_deterministic_checks,
+)
 
 try:
     from llama_cpp import Llama  # type: ignore
@@ -202,6 +208,10 @@ class LocalTriageLLM:
             json_valid = True
             try:
                 parsed = self.parse_and_validate_json(raw_text)
+                rule_hits = det.get("rule_hits") or []
+                if not has_object_identifier(http_summary) and not rule_hits and parsed.get("category") == "BOLA/IDOR":
+                    parsed["category"] = "Misconfiguration"
+                parsed["severity_hint"] = cap_uncorroborated_severity(parsed["severity_hint"], rule_hits)
             except (ValueError, json.JSONDecodeError):
                 json_valid = False
                 parsed = self._heuristic_mock_triage(http_summary, distilled_playbook, det)

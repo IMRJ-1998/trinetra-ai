@@ -1,0 +1,4 @@
+{"id": 601, "task": "X", "text": "Audit http://127.0.0.1:3000/", "expect": "audit", "note": "Juice Shop root"}
+{"id": 602, "task": "X", "text": "Audit http://127.0.0.1:3000/api/Products/1", "expect": "audit", "note": "Juice Shop object-ID API route"}
+{"id": 603, "task": "X", "text": "Audit http://127.0.0.1:8081/login.php", "expect": "audit", "note": "DVWA login (optional target)"}
+{"id": 604, "task": "X", "text": "Audit https://127.0.0.1:8443/about", "expect": "audit", "note": "TLS target to compare with sslyze"}

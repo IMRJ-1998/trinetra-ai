@@ -31,3 +31,7 @@ python scripts/run_ato_eval.py
 pytest -q
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+## Scope Configuration
+- `TRINETRA_SCOPE_MODE` (default `dev`): `dev` allows loopback addresses and verified entries in the allowlist; `strict` allows only verified allowlist entries; `off` disables scope enforcement except link-local/metadata/multicast/unspecified addresses which are always blocked.
+- `TRINETRA_SCOPE_FILE` (default `scope_allowlist.json`): path to JSON allowlist entries of the form `{"target": "customer.com", "verified": true}` (only entries with `"verified": true` are honored).
